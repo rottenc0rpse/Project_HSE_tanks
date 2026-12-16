@@ -2,7 +2,6 @@ import math
 import random
 import pygame
 
-# Поле ровно 20x15 блоков по 40px = 800x600
 TILE, COLS, ROWS = 40, 20, 15
 WIDTH, HEIGHT = COLS * TILE, ROWS * TILE
 SPAWNS = [(60, 60), (WIDTH - 60, HEIGHT - 60), (WIDTH - 60, 60)]
@@ -19,7 +18,6 @@ MAP_NAMES = ["Базовая", "Рандом"]
 
 
 def make_random_map():
-    """Генерирует случайную карту 20x15, оставляя углы спавна пустыми."""
     grid = []
     for r in range(ROWS):
         row = []
@@ -35,7 +33,6 @@ def make_random_map():
 
 
 class GameMap:
-    """Хранит сетку карты, стены и случайно появляющиеся бусты (пока без эффектов)."""
 
     def __init__(self, map_name="Базовая"):
         self.grid = make_random_map() if map_name == "Рандом" else [list(r) for r in BASE_MAP]
@@ -49,7 +46,6 @@ class GameMap:
         ]
 
     def update(self):
-        """Раз в 6 секунд спавнит буст случайного цвета на пустой клетке."""
         self.boost_timer -= 1
         if self.boost_timer <= 0:
             self.boost_timer = 360
@@ -60,7 +56,6 @@ class GameMap:
                 self.boosts.append({"x": x, "y": y, "color": random.choice(BOOST_COLORS)})
 
     def draw(self, screen, textures, tick):
-        """Рисует поле, стены и пульсирующие бусты."""
         screen.fill((36, 40, 48))
         for r in range(ROWS):
             for c in range(COLS):
