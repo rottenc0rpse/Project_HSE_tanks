@@ -1,3 +1,4 @@
+import math
 import random
 import pygame
 
@@ -5,8 +6,8 @@ import pygame
 TILE, COLS, ROWS = 40, 20, 15
 WIDTH, HEIGHT = COLS * TILE, ROWS * TILE
 SPAWNS = [(60, 60), (WIDTH - 60, HEIGHT - 60), (WIDTH - 60, 60)]
+BOOST_COLORS = [(255, 220, 40), (60, 220, 255), (200, 80, 255)]
 
-# Первая простая карта со стенами в фиксированных местах
 BASE_MAP = [
     "####################", "#..................#", "#..................#",
     "#...#..........#...#", "#..................#", "#..................#",
@@ -14,8 +15,6 @@ BASE_MAP = [
     "#..................#", "#..................#", "#...#..........#...#",
     "#..................#", "#..................#", "####################",
 ]
-
-
 MAP_NAMES = ["Базовая", "Рандом"]
 
 
@@ -36,22 +35,38 @@ def make_random_map():
 
 
 class GameMap:
-    """Хранит сетку карты и рисует поле со стенами."""
+    """Хранит сетку карты, стены и случайно появляющиеся бусты (пока без эффектов)."""
 
     def __init__(self, map_name="Базовая"):
         self.grid = make_random_map() if map_name == "Рандом" else [list(r) for r in BASE_MAP]
+        self.boosts = []
+        self.boost_timer = 180
 
     def get_solid_blocks(self):
-        """Список прямоугольников всех стен на карте."""
         return [
             (pygame.Rect(c * TILE, r * TILE, TILE, TILE), "#", r, c)
             for r in range(ROWS) for c in range(COLS) if self.grid[r][c] == "#"
         ]
 
-    def draw(self, screen, textures):
-        """Рисует пустое поле и блоки стен."""
+    def update(self):
+        """Раз в 6 секунд спавнит буст случайного цвета на пустой клетке."""
+        self.boost_timer -= 1
+        if self.boost_timer <= 0:
+            self.boost_timer = 360
+            empty = [(r, c) for r in range(1, ROWS - 1) for c in range(1, COLS - 1) if self.grid[r][c] == "."]
+            if len(self.boosts) < 3 and empty:
+                r, c = random.choice(empty)
+                x, y = c * TILE + TILE // 2, r * TILE + TILE // 2
+                self.boosts.append({"x": x, "y": y, "color": random.choice(BOOST_COLORS)})
+
+    def draw(self, screen, textures, tick):
+        """Рисует поле, стены и пульсирующие бусты."""
         screen.fill((36, 40, 48))
         for r in range(ROWS):
             for c in range(COLS):
                 if self.grid[r][c] == "#":
                     screen.blit(textures["wall"], (c * TILE, r * TILE))
+        pulse = int(math.sin(tick * 0.12) * 3)
+        for b in self.boosts:
+            pygame.draw.circle(screen, b["color"], (b["x"], b["y"]), 12 + pulse)
+            pygame.draw.circle(screen, (255, 255, 255), (b["x"], b["y"]), 6, 2)
