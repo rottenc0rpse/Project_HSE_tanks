@@ -1,19 +1,21 @@
 import pygame
-from game_map import GameMap, ROWS, COLS
+from game_map import GameMap, MAP_NAMES, ROWS, COLS, SPAWNS
 from tank import Tank
 
 
-def test_map_grid_size():
-    """Проверяем, что карта ровно 20x15 блоков."""
-    gm = GameMap()
-    assert len(gm.grid) == ROWS and all(len(r) == COLS for r in gm.grid)
+def test_maps_and_spawns():
+    for name in MAP_NAMES:
+        gm = GameMap(name)
+        assert len(gm.grid) == ROWS and all(len(r) == COLS for r in gm.grid)
+        for sx, sy in SPAWNS:
+            assert gm.grid[sy // 40][sx // 40] == "."
 
 
-def test_tank_rotates_and_moves():
-    """Танк крутится сам и едет вперёд при нажатии W."""
-    t = Tank(1, "Зелёный", "tank_1", 100, 100, 0, pygame.K_w)
-    t.update({pygame.K_w: False})
-    assert t.angle > 0
-    t.angle, start_x = 0, t.x
-    t.update({pygame.K_w: True})
-    assert t.x > start_x
+def test_tank_collision_and_death():
+    gm = GameMap("Базовая")
+    t = Tank(1, "Зелёный", "tank_1", 55, 60, 180, pygame.K_w, pygame.K_s)
+    for _ in range(10):
+        t.update({pygame.K_w: True, pygame.K_s: False}, gm, [])
+    assert t.x >= 54
+    t.hit()
+    assert not t.alive
