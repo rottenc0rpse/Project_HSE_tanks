@@ -7,11 +7,13 @@ ASSETS_DIR = os.path.join(os.path.dirname(__file__), "assets")
 
 
 def load_textures():
-    names = ("wall", "tank_1", "tank_2", "tank_3")
+    """Загружает PNG-текстуры блоков и танков из папки assets."""
+    names = ("wall", "brick", "mud", "tank_1", "tank_2", "tank_3")
     return {n: pygame.image.load(os.path.join(ASSETS_DIR, f"{n}.png")).convert_alpha() for n in names}
 
 
 def create_tanks(num_players):
+    """Создаёт 2 или 3 танка на спавнах со своими клавишами управления."""
     cfg = [
         (1, "Зелёный", "tank_1", SPAWNS[0], 0, pygame.K_w, pygame.K_s),
         (2, "Синий", "tank_2", SPAWNS[1], 180, pygame.K_UP, pygame.K_DOWN),
@@ -21,6 +23,7 @@ def create_tanks(num_players):
 
 
 def draw_button(screen, font, rect, text, active=False):
+    """Рисует кликабельную кнопку с подписью."""
     pygame.draw.rect(screen, (75, 155, 95) if active else (65, 72, 86), rect, border_radius=8)
     pygame.draw.rect(screen, (210, 215, 225), rect, 2, border_radius=8)
     lbl = font.render(text, True, (255, 255, 255))
@@ -30,15 +33,18 @@ def draw_button(screen, font, rect, text, active=False):
 def main():
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
-    pygame.display.set_caption("Танчики v0.2")
+    pygame.display.set_caption("Танчики — командный проект v1.0")
     clock = pygame.time.Clock()
     title_font = pygame.font.SysFont("arial", 42, bold=True)
     font = pygame.font.SysFont("arial", 21, bold=True)
+    small_font = pygame.font.SysFont("arial", 16)
     textures = load_textures()
 
+    # Состояние игры ("menu", "play", "win") и выбранные настройки
     state, num_players, map_idx, tick = "menu", 2, 0, 0
     game_map, tanks, bullets, winner_text = GameMap(MAP_NAMES[0]), [], [], ""
 
+    # Кнопки меню и экрана победы
     btn_2p, btn_3p = pygame.Rect(220, 185, 160, 48), pygame.Rect(420, 185, 160, 48)
     btn_map, btn_start = pygame.Rect(220, 260, 360, 48), pygame.Rect(280, 345, 240, 54)
     btn_again, btn_menu, btn_exit = pygame.Rect(190, 330, 130, 48), pygame.Rect(335, 330, 130, 48), pygame.Rect(480, 330, 130, 48)
@@ -69,12 +75,21 @@ def main():
 
         if state == "menu":
             screen.fill((28, 32, 40))
-            t = title_font.render("ТАНЧИКИ v0.2", True, (255, 220, 80))
+            t = title_font.render("ТАНЧИКИ v1.0", True, (255, 220, 80))
             screen.blit(t, t.get_rect(center=(WIDTH // 2, 100)))
             draw_button(screen, font, btn_2p, "2 игрока", num_players == 2)
             draw_button(screen, font, btn_3p, "3 игрока", num_players == 3)
             draw_button(screen, font, btn_map, f"Карта: {MAP_NAMES[map_idx]}")
             draw_button(screen, font, btn_start, "ИГРАТЬ", True)
+            tips = [
+                "Игрок 1 (Зелёный): W — ехать, S — выстрел",
+                "Игрок 2 (Синий): Вверх — ехать, Вниз — выстрел",
+                "Игрок 3 (Красный): I — ехать, K — выстрел",
+                "Бусты: Жёлтый = Скорость | Голубой = Щит | Фиолетовый = Скорострельность",
+            ]
+            for i, line in enumerate(tips):
+                lbl = small_font.render(line, True, (195, 200, 210))
+                screen.blit(lbl, lbl.get_rect(center=(WIDTH // 2, 455 + i * 24)))
 
         elif state == "play":
             keys = pygame.key.get_pressed()
@@ -98,6 +113,7 @@ def main():
             game_map.draw(screen, textures, tick)
             for obj in tanks: obj.draw(screen, textures)
             for obj in bullets: obj.draw(screen)
+            screen.blit(small_font.render("ESC — меню | Кирпич ломается пулей | Грязь замедляет", True, (235, 235, 235)), (14, 10))
 
         elif state == "win":
             game_map.draw(screen, textures, tick)
