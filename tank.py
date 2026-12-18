@@ -62,6 +62,9 @@ class Tank:
         self.move_key = move_key
         self.shoot_key = shoot_key
         self.cooldown = 0
+        self.speed_timer = 0
+        self.rapid_timer = 0
+        self.has_shield = False
         self.alive = True
 
     def get_rect(self):
@@ -74,11 +77,12 @@ class Tank:
         angle = math.radians(self.angle)
         old_x, old_y = self.x, self.y
 
-        self.x += BASE_SPEED * math.cos(angle)
+        speed = 5 if self.speed_timer else BASE_SPEED
+        self.x += speed * math.cos(angle)
         if self.get_rect().collidelist(walls) != -1:
             self.x = old_x
 
-        self.y += BASE_SPEED * math.sin(angle)
+        self.y += speed * math.sin(angle)
         if self.get_rect().collidelist(walls) != -1:
             self.y = old_y
 
@@ -87,10 +91,26 @@ class Tank:
         x = self.x + 10 * math.cos(angle)
         y = self.y + 10 * math.sin(angle)
         bullets.append(Bullet(x, y, self.angle, self.player_id))
-        self.cooldown = 28
+        self.cooldown = 12 if self.rapid_timer else 28
 
     def hit(self):
-        self.alive = False
+        if self.has_shield:
+            self.has_shield = False
+        else:
+            self.alive = False
+
+    def collect_boosts(self, game_map):
+        rect = self.get_rect()
+        for boost in game_map.boosts[:]:
+            if "rect" not in boost or not rect.colliderect(boost["rect"]):
+                continue
+            if boost["kind"] == "speed":
+                self.speed_timer = 300
+            elif boost["kind"] == "rapid":
+                self.rapid_timer = 300
+            elif boost["kind"] == "shield":
+                self.has_shield = True
+            game_map.boosts.remove(boost)
 
     def update(self, keys, game_map=None, bullets=None):
         if not self.alive:
@@ -101,14 +121,24 @@ class Tank:
         else:
             self.angle = (self.angle + ROT_SPEED) % 360
 
-        if self.cooldown > 0:
-            self.cooldown -= 1
+        self.speed_timer = max(0, self.speed_timer - 1)
+        self.rapid_timer = max(0, self.rapid_timer - 1)
+        self.cooldown = max(0, self.cooldown - 1)
         if bullets is not None and self.shoot_key is not None:
             if keys[self.shoot_key] and self.cooldown == 0:
                 self.shoot(bullets)
+        if game_map:
+            self.collect_boosts(game_map)
 
     def draw(self, screen, textures):
         if not self.alive:
             return
         rotated = pygame.transform.rotate(textures[self.tex_key], -self.angle)
-        screen.blit(rotated, rotated.get_rect(center=self.get_rect().center))
+        x, y = self.get_rect().center
+        screen.blit(rotated, rotated.get_rect(center=(x, y)))
+        if self.has_shield:
+            pygame.draw.circle(screen, (60, 220, 255), (x, y), 22, 3)
+        if self.speed_timer:
+            pygame.draw.circle(screen, (255, 220, 40), (x - 6, y - 22), 4)
+        if self.rapid_timer:
+            pygame.draw.circle(screen, (200, 80, 255), (x + 6, y - 22), 4)
