@@ -20,19 +20,33 @@ class Bullet:
     def get_rect(self):
         return pygame.Rect(int(self.x) - 4, int(self.y) - 4, 8, 8)
 
+    def hit_block(self, blocks, game_map):
+        rect = self.get_rect()
+        for wall, kind, row, col in blocks:
+            if rect.colliderect(wall):
+                if kind == "B":
+                    game_map.destroy_brick(row, col)
+                    self.alive = False
+                return True
+        return False
+
     def update(self, game_map):
         if not self.alive:
             return
 
-        walls = [block[0] for block in game_map.get_solid_blocks()]
+        blocks = game_map.get_solid_blocks()
         old_x, old_y = self.x, self.y
         self.x += self.vx
-        hit_x = self.get_rect().collidelist(walls) != -1
+        hit_x = self.hit_block(blocks, game_map)
+        if not self.alive:
+            return
         if hit_x:
             self.x = old_x
 
         self.y += self.vy
-        hit_y = self.get_rect().collidelist(walls) != -1
+        hit_y = self.hit_block(blocks, game_map)
+        if not self.alive:
+            return
         if hit_y:
             self.y = old_y
 
@@ -78,6 +92,8 @@ class Tank:
         old_x, old_y = self.x, self.y
 
         speed = 5 if self.speed_timer else BASE_SPEED
+        if hasattr(game_map, "is_in_mud") and game_map.is_in_mud(self.get_rect()):
+            speed *= 0.5
         self.x += speed * math.cos(angle)
         if self.get_rect().collidelist(walls) != -1:
             self.x = old_x
@@ -122,11 +138,11 @@ class Tank:
             self.angle = (self.angle + ROT_SPEED) % 360
 
         self.speed_timer = max(0, self.speed_timer - 1)
-        self.rapid_timer = max(0, self.rapid_timer - 1)
         self.cooldown = max(0, self.cooldown - 1)
         if bullets is not None and self.shoot_key is not None:
             if keys[self.shoot_key] and self.cooldown == 0:
                 self.shoot(bullets)
+        self.rapid_timer = max(0, self.rapid_timer - 1)
         if game_map:
             self.collect_boosts(game_map)
 
