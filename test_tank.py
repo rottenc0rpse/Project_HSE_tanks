@@ -2,6 +2,7 @@
 
 import pygame
 import pytest
+
 from game_map import GameMap
 from tank import (
     Bullet,
@@ -10,6 +11,16 @@ from tank import (
     direction_vector,
     normalize_angle,
 )
+
+
+@pytest.fixture
+def tank():
+    """ставим танк в стартовую клетку.
+
+    Returns:
+        Tank: зелёный танк первого игрока.
+    """
+    return Tank(1, "Зелёный", "tank_1", 60, 60, 0, pygame.K_w, pygame.K_s)
 
 
 def test_normalize_angle_and_direction_vector():
@@ -23,9 +34,12 @@ def test_normalize_angle_and_direction_vector():
         direction_vector(0, -1.0)
 
 
-def test_apply_boost_valid_and_invalid():
-    """пробуем все три буста. godmode должен выдать ошибку."""
-    tank = Tank(1, "Зелёный", "tank_1", 60, 60, 0, pygame.K_w, pygame.K_s)
+def test_apply_boost_valid_and_invalid(tank):
+    """пробуем все три буста. godmode должен выдать ошибку.
+
+    Args:
+        tank (Tank): танк со стартовыми настройками.
+    """
     assert apply_boost_to_tank(tank, "speed") == "speed"
     assert tank.speed_timer == 300
     assert apply_boost_to_tank(tank, "shield") == "shield"
@@ -36,15 +50,18 @@ def test_apply_boost_valid_and_invalid():
         apply_boost_to_tank(tank, "godmode")
 
 
-def test_tank_init_move_collision_and_hit():
-    """танк упирается в стену. щит спасает ровно один раз."""
+def test_tank_init_move_collision_and_hit(tank):
+    """танк упирается в стену. щит спасает ровно один раз.
+
+    Args:
+        tank (Tank): танк со стартовыми настройками.
+    """
     with pytest.raises(ValueError):
         Tank(0, "Зелёный", "tank_1", 60, 60, 0, pygame.K_w, pygame.K_s)
     with pytest.raises(ValueError):
         Tank(1, "", "tank_1", 60, 60, 0, pygame.K_w, pygame.K_s)
 
     gm = GameMap("Арена")
-    tank = Tank(1, "Зелёный", "tank_1", 60, 60, 0, pygame.K_w, pygame.K_s)
     tank.update({pygame.K_w: False, pygame.K_s: False}, gm, [])
     assert tank.angle > 0
 
@@ -117,14 +134,149 @@ def test_shot_near_wall():
     assert bullet.vx > 0 and bullet.bounces == 2
 
 
-def test_boosts_in_mud():
-    """оба буста должны работать до последнего кадра даже в грязи."""
+def test_boosts_in_mud(tank):
+    """оба буста должны работать до последнего кадра даже в грязи.
+
+    Args:
+        tank (Tank): танк со стартовыми настройками.
+    """
     gm = GameMap("Арена")
     gm.grid[1][1] = "M"
-    tank = Tank(1, "Зелёный", "tank_1", 60, 60, 0, pygame.K_w, pygame.K_s)
     tank.speed_timer = tank.rapid_timer = 1
     tank.update({pygame.K_w: True, pygame.K_s: True}, gm, [])
     assert tank.x == pytest.approx(62.5)
     assert tank.cooldown == 12
     assert tank.speed_timer == tank.rapid_timer == 0
     assert tank.current_speed(gm) == pytest.approx(1.6)
+
+
+@pytest.mark.parametrize(
+    "value", [None, "abc", True, float("inf"), float("nan")]
+)
+def test_bad_numbers(value):
+    """не даём сломанным координатам попасть в игру.
+
+    Args:
+        value (object): значение для проверки.
+    """
+    with pytest.raises(ValueError):
+        normalize_angle(value)
+    with pytest.raises(ValueError):
+        direction_vector(0, value)
+    with pytest.raises(ValueError):
+        Bullet(value, 60, 0, 1)
+    with pytest.raises(ValueError):
+        Tank(1, "игрок", "tank_1", 60, value, 0, 0, 1)
+
+
+def test_bad_player_and_bounces():
+    """проверяем пустое имя и дробные номера и рикошеты."""
+    with pytest.raises(ValueError):
+        Tank(1, "  ", "tank_1", 60, 60, 0, 0, 1)
+    with pytest.raises(ValueError):
+        Tank(1.5, "игрок", "tank_1", 60, 60, 0, 0, 1)
+    with pytest.raises(ValueError):
+        Bullet(60, 60, 0, True)
+    with pytest.raises(ValueError):
+        Bullet(60, 60, 0, 1, bounces=0.5)
+
+
+def test_missing_key(tank):
+    """без кнопки выстрела не начинаем обновлять кадр.
+
+    Args:
+        tank (Tank): танк первого игрока.
+    """
+    tank.cooldown = 5
+    with pytest.raises(ValueError, match="кнопки"):
+        tank.update({pygame.K_w: True}, GameMap("Арена"), [])
+    assert (tank.x, tank.y, tank.angle, tank.cooldown) == (60, 60, 0, 5)
+
+
+def test_pickup(tank):
+    """берём только ближайший буст. неизвестный буст не даёт бонус.
+
+    Args:
+        tank (Tank): танк рядом со щитом.
+    """
+    gm = GameMap("Арена")
+    far = {"rect": pygame.Rect(300, 300, 20, 20), "kind": "speed"}
+    gm.boosts = [far, {"rect": tank.get_rect(), "kind": "shield"}]
+    keys = {pygame.K_w: False, pygame.K_s: False}
+    tank.update(keys, gm, [])
+    assert gm.boosts == [far]
+    assert tank.has_shield and tank.speed_timer == 0
+
+    bad = {"rect": tank.get_rect(), "kind": "godmode"}
+    gm.boosts.append(bad)
+    with pytest.raises(ValueError, match="тип буста"):
+        tank.update(keys, gm, [])
+    assert bad in gm.boosts and tank.rapid_timer == 0
+
+
+def test_reload_and_death(tank):
+    """не стреляем во время перезарядки и после попадания без щита.
+
+    Args:
+        tank (Tank): танк без щита.
+    """
+    gm = GameMap("Арена")
+    bullets = []
+    first = tank.shoot(bullets)
+    assert first.owner_id == tank.player_id and bullets == [first]
+    keys = {pygame.K_w: False, pygame.K_s: True}
+    for _ in range(27):
+        tank.update(keys, gm, bullets)
+    assert len(bullets) == 1
+    tank.update(keys, gm, bullets)
+    assert len(bullets) == 2
+
+    tank.hit()
+    angle = tank.angle
+    for _ in range(30):
+        tank.update(keys, gm, bullets)
+    assert len(bullets) == 2 and tank.angle == angle
+
+
+def test_vertical_wall_and_brick(tank):
+    """танк упирается в стену сверху. пуля ломает кирпич снизу.
+
+    Args:
+        tank (Tank): танк у верхней стены.
+    """
+    gm = GameMap("Арена")
+    tank.angle = 270
+    for _ in range(10):
+        tank.update({pygame.K_w: True, pygame.K_s: False}, gm, [])
+    assert tank.get_rect().top >= 40
+    gm.grid[5][5] = "B"
+    bullet = Bullet(220, 250, 270, 1)
+    bullet.update(gm)
+    assert not bullet.alive and gm.grid[5][5] == "."
+
+
+def test_draw(tank):
+    """проверяем отрисовку без окна и ошибку при потере текстуры.
+
+    Args:
+        tank (Tank): танк для отрисовки.
+    """
+    screen = pygame.Surface((120, 120), pygame.SRCALPHA)
+    with pytest.raises(ValueError, match="текстуры"):
+        tank.draw(screen, {})
+    sprite = pygame.Surface((28, 28))
+    sprite.fill("green")
+    tank.has_shield = True
+    tank.speed_timer = tank.rapid_timer = 5
+    tank.draw(screen, {tank.tex_key: sprite})
+    assert screen.get_at((60, 60)) == pygame.Color("green")
+    assert screen.get_at((54, 38)).a and screen.get_at((66, 38)).a
+
+    bullet = Bullet(20, 20, 0, 1)
+    bullet.draw(screen)
+    assert screen.get_at((20, 20)).a
+    screen.fill((0, 0, 0, 0))
+    tank.alive = bullet.alive = False
+    tank.draw(screen, {})
+    bullet.draw(screen)
+    assert not screen.get_bounding_rect()
